@@ -8,15 +8,15 @@ export default {
   theme: {
     extend: {
       colors: {
-        // SwiftNova brand palette (inspired by the logistics yellow/red language,
-        // but an original identity — not affiliated with any existing carrier).
+        // Express Delivery brand palette. Amber + deep red: an original
+        // identity, deliberately not the yellow/red of any existing carrier.
         brand: {
-          yellow: '#FFCC00',
-          'yellow-600': '#EAB308',
-          'yellow-700': '#CA8A04',
-          red: '#D40511',
-          'red-600': '#B00410',
-          'red-700': '#8C030D',
+          yellow: '#F5A800',
+          'yellow-600': '#D18E00',
+          'yellow-700': '#A96F00',
+          red: '#C1121F',
+          'red-600': '#9E0E19',
+          'red-700': '#7C0A13',
         },
         ink: {
           DEFAULT: '#121417',
@@ -45,9 +45,9 @@ export default {
           '100%': { opacity: '1' },
         },
         'pulse-ring': {
-          '0%': { boxShadow: '0 0 0 0 rgba(212,5,17,.45)' },
-          '70%': { boxShadow: '0 0 0 12px rgba(212,5,17,0)' },
-          '100%': { boxShadow: '0 0 0 0 rgba(212,5,17,0)' },
+          '0%': { boxShadow: '0 0 0 0 rgba(193,18,31,.45)' },
+          '70%': { boxShadow: '0 0 0 12px rgba(193,18,31,0)' },
+          '100%': { boxShadow: '0 0 0 0 rgba(193,18,31,0)' },
         },
         'truck-drive': {
           '0%': { left: '0%' },

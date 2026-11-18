@@ -4,7 +4,6 @@
     const form = document.getElementById('trackingForm');
     const input = document.getElementById('trackingNumber');
     const trackError = document.getElementById('trackError');
-    const backToTop = document.getElementById('backToTop');
 
     function goToTracking(raw) {
       const norm = String(raw).replace(/[\s-]+/g, '').toUpperCase();
@@ -23,8 +22,6 @@
       trackError.classList.add('hidden');
       goToTracking(v);
     });
-
-    backToTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
     setupReveal();
 

@@ -321,32 +321,6 @@
       border-left: 39px solid transparent;
     }
 
-    /* Floating back-to-top button */
-    .back-to-top {
-      position: fixed;
-      right: 4.4%;
-      bottom: 22px;
-      width: 43px;
-      height: 43px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--ed-red);
-      border: none;
-      border-radius: 13px;
-      color: #fff;
-      cursor: pointer;
-      z-index: 10;
-    }
-
-    .back-to-top span {
-      width: 14px;
-      height: 14px;
-      border-top: 2px solid white;
-      border-left: 2px solid white;
-      transform: translateY(4px) rotate(45deg);
-    }
-
     /* Mobile responsive layout */
     @media (max-width: 768px) {
       .top-bar {
@@ -444,10 +418,6 @@
 
       body {
         padding-bottom: 215px;
-      }
-
-      .back-to-top {
-        right: 5%;
       }
     }
 
@@ -596,11 +566,6 @@
     </section>
 
   </main>
-
-  <button class="back-to-top" id="backToTop"
-          aria-label="Back to top" title="Back to top">
-    <span></span>
-  </button>
 
   <script src="/js/shared.js"></script>
   <script src="/js/track-page.js"></script>

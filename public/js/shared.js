@@ -216,11 +216,16 @@ const SITE_LANGUAGES = [
   { name: 'Xhosa', code: 'xh' },
 ];
 
-const LANGUAGE_STORAGE_KEY = 'swiftnova.language';
+const LANGUAGE_STORAGE_KEY = 'expressdelivery.language';
+// The project was renamed from SwiftNova to Express Delivery; keep reading the
+// old key so an existing visitor keeps the language they already chose.
+const LEGACY_LANGUAGE_STORAGE_KEY = 'swiftnova.language';
 
 function storedLanguageCode() {
   try {
-    return localStorage.getItem(LANGUAGE_STORAGE_KEY) || '';
+    return localStorage.getItem(LANGUAGE_STORAGE_KEY)
+      || localStorage.getItem(LEGACY_LANGUAGE_STORAGE_KEY)
+      || '';
   } catch (e) {
     return '';
   }
@@ -247,7 +252,11 @@ function persistLanguage(code) {
   const value = code === 'en' ? '/en/en' : `/en/${code}`;
   try {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, code);
+    localStorage.removeItem(LEGACY_LANGUAGE_STORAGE_KEY);
   } catch (e) { /* private mode / storage disabled */ }
+  // The cookie is what makes Google Translate re-apply the language on every
+  // page and after a refresh, so it is written with a one-year lifetime and
+  // the site-wide path.
   document.cookie = `googtrans=${value};path=/;max-age=31536000;SameSite=Lax`;
 }
 
@@ -272,11 +281,29 @@ function languageSelect(id, extraClass = '') {
 }
 
 function setSiteLanguage(code) {
+  if (!code) return;
+  const current = currentLanguageCode();
+  if (code === current) {
+    // Same language: make sure the page really is translated (the widget may
+    // have finished loading after the page was painted).
+    if (code !== 'en') applyLanguageToPage(code);
+    return;
+  }
   persistLanguage(code);
-  window.location.reload();
+  if (code === 'en') {
+    // Back to the original language: a reload is the only reliable way to undo
+    // the text Google already replaced.
+    window.location.reload();
+    return;
+  }
+  applyLanguageToPage(code);
 }
 
-let googleTranslateLoading = false;
+let googleTranslateReady = null;   // promise resolving to the widget's <select>
+let languageControlsReady = false;
+let siteInfoRequested = false;
+
+const RTL_LANGUAGES = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'sd', 'ug', 'yi', 'dv']);
 
 // Everything Google injects on top of the page: the translation banner
 // ("The content of this secure page will be sent to Google..."), the language
@@ -351,53 +378,86 @@ function watchGoogleUi() {
   googleUiWatcher.observe(document.body, { childList: true, subtree: true });
 }
 
+// Loads the Google Translate widget once and resolves with the <select> the
+// widget injects. That select is the only supported way to ask the widget to
+// translate the page into a language, so everything else drives it from here.
 function loadGoogleTranslate() {
   syncLanguageCookie();
   watchGoogleUi();
-  if (window.google && window.google.translate) return;
-  if (googleTranslateLoading) return;
-  if (document.querySelector('script[data-google-translate]')) return;
-  googleTranslateLoading = true;
+  if (googleTranslateReady) return googleTranslateReady;
 
-  // The widget renders its own toolbar; keep it off-screen and hidden by CSS.
-  let host = document.getElementById('google_translate_element');
-  if (!host) {
-    host = document.createElement('div');
-    host.id = 'google_translate_element';
-    host.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(host);
-  }
+  googleTranslateReady = new Promise((resolve) => {
+    let host = document.getElementById('google_translate_element');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'google_translate_element';
+      host.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(host);
+    }
 
-  window.googleTranslateElementInit = function init() {
-    new google.translate.TranslateElement({ pageLanguage: 'en', autoDisplay: false }, 'google_translate_element');
-    watchGoogleUi();
-    const code = currentLanguageCode();
-    if (!code || code === 'en') return;
-    let tries = 0;
-    const timer = setInterval(() => {
-      const combo = document.querySelector('select.goog-te-combo');
-      if (combo) {
-        if (combo.value !== code) {
-          combo.value = code;
-          combo.dispatchEvent(new Event('change'));
+    const createWidget = () => {
+      if (window.google && window.google.translate && !host.dataset.widgetReady) {
+        try {
+          new google.translate.TranslateElement({ pageLanguage: 'en', autoDisplay: false }, 'google_translate_element');
+          host.dataset.widgetReady = '1';
+        } catch (err) {
+          /* The widget already exists - nothing to do. */
         }
-        clearInterval(timer);
-        setTimeout(watchGoogleUi, 100);
-      } else if (++tries > 50) {
-        clearInterval(timer);
       }
-    }, 200);
+      watchGoogleUi();
+      waitForTranslateCombo(resolve);
+    };
+
+    if (window.google && window.google.translate) {
+      createWidget();
+      return;
+    }
+
+    // The callback has to exist before the script can fire it.
+    window.googleTranslateElementInit = createWidget;
+    const script = document.createElement('script');
+    script.src = 'https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit';
+    script.async = true;
+    script.dataset.googleTranslate = 'true';
+    document.body.appendChild(script);
+  });
+
+  return googleTranslateReady;
+}
+
+function waitForTranslateCombo(resolve, timeoutMs = 20000) {
+  const started = Date.now();
+  const tick = () => {
+    const combo = document.querySelector('select.goog-te-combo');
+    if (combo) { resolve(combo); return; }
+    if (Date.now() - started > timeoutMs) { resolve(null); return; }
+    setTimeout(tick, 150);
   };
-  const script = document.createElement('script');
-  script.src = 'https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit';
-  script.async = true;
-  script.dataset.googleTranslate = 'true';
-  document.body.appendChild(script);
+  tick();
+}
+
+// Translates the whole page into `code` and keeps it translated.
+async function applyLanguageToPage(code) {
+  const target = code || 'en';
+  document.documentElement.lang = target;
+  document.documentElement.dir = RTL_LANGUAGES.has(target) ? 'rtl' : 'ltr';
+  if (target === 'en') return false;
+
+  const combo = await loadGoogleTranslate();
+  if (!combo) return false;
+  if (combo.value !== target) {
+    combo.value = target;
+    combo.dispatchEvent(new Event('change'));
+  }
+  return true;
 }
 
 function initLanguageControls() {
   // The admin area stays in English: no selector, no Google Translate.
   if (document.body && document.body.dataset && document.body.dataset.noTranslate !== undefined) return;
+  if (languageControlsReady) return;
+  languageControlsReady = true;
+
   syncLanguageCookie();
   const current = currentLanguageCode();
   document.querySelectorAll('[data-language-select]').forEach((sel) => {
@@ -405,27 +465,78 @@ function initLanguageControls() {
     sel.value = current;
     sel.addEventListener('change', () => setSiteLanguage(sel.value));
   });
-  if (current !== 'en') loadGoogleTranslate();
+
+  if (current !== 'en') {
+    applyLanguageToPage(current);
+    // Content that arrives late (fetched tracking results, injected charts) is
+    // translated by Google on its own, but re-applying after load catches
+    // anything it missed.
+    window.addEventListener('load', () => applyLanguageToPage(current), { once: true });
+  }
 }
 
 // ---- Logo ------------------------------------------------------------------
 const BRAND_NAME = 'Express Delivery';
+
+// Site identity shown in the footer and on the contact pages. The defaults
+// keep the site usable offline; loadSiteInfo() replaces them with the values
+// configured on the server (SITE_* in .env).
+const SITE = {
+  name: BRAND_NAME,
+  owner: BRAND_NAME,
+  email: 'ship247with.dhl@gmail.com',
+  phone: '',
+  address: '',
+};
+
+async function loadSiteInfo() {
+  try {
+    const res = await fetch('/api/constants', { headers: { Accept: 'application/json' } });
+    if (!res.ok) return;
+    const data = await res.json();
+    const site = data && data.site;
+    if (!site) return;
+    Object.keys(SITE).forEach((k) => {
+      if (typeof site[k] === 'string' && site[k].trim()) SITE[k] = site[k].trim();
+    });
+    applySiteInfo();
+  } catch (e) {
+    /* API unavailable: the defaults stay in place. */
+  }
+}
+
+function applySiteInfo() {
+  document.querySelectorAll('[data-site-name]').forEach((el) => { el.textContent = SITE.name; });
+  document.querySelectorAll('[data-site-owner]').forEach((el) => { el.textContent = SITE.owner; });
+  document.querySelectorAll('[data-site-email]').forEach((el) => {
+    el.textContent = SITE.email;
+    if (el.tagName === 'A') el.href = `mailto:${SITE.email}`;
+  });
+  document.querySelectorAll('[data-site-phone]').forEach((el) => {
+    el.textContent = SITE.phone;
+    el.classList.toggle('hidden', !SITE.phone);
+  });
+  document.querySelectorAll('[data-site-address]').forEach((el) => {
+    el.textContent = SITE.address;
+    el.classList.toggle('hidden', !SITE.address);
+  });
+  document.querySelectorAll('[data-site-year]').forEach((el) => {
+    el.textContent = String(new Date().getFullYear());
+  });
+}
 
 function brandLogo({ dark = false, large = false } = {}) {
   const cls = ['brand-logo', dark ? 'is-dark' : '', large ? 'brand-logo-lg' : ''].join(' ').trim();
   return `<span class="${cls}" aria-label="${BRAND_NAME}">
     <span class="brand-mark" aria-hidden="true">
       <svg viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
-        <rect width="40" height="40" rx="10" fill="#FFCC00"/>
-        <g class="brand-speed" stroke="#D40511" stroke-width="2.2" stroke-linecap="round">
-          <path d="M4 14h5"/>
-          <path d="M3 20h6"/>
-          <path d="M5 26h4"/>
+        <rect width="40" height="40" rx="10" fill="#F5A800"/>
+        <g fill="none" stroke="#121417" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M18 9l8.5 5v10L18 29l-8.5-5V14l8.5-5Z"/>
+          <path d="M9.5 14L18 19l8.5-5"/>
+          <path d="M18 19v10"/>
         </g>
-        <g fill="none" stroke="#121417" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
-          <path d="M15 14l6-3 6 3v10l-6 3-6-3V14Z"/>
-          <path d="M15 14l6 3 6-3M21 17v13"/>
-        </g>
+        <path d="M27 27.5L30.5 31 27 34.5" fill="none" stroke="#C1121F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
     </span>
     <span class="brand-text">
@@ -510,7 +621,7 @@ function renderFooter() {
     <div class="container-x grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-4">
       <div>
         ${logoMark()}
-        <p class="mt-4 text-sm leading-relaxed">Excellence. Simply delivered. Your parcels, tracked in real time from pickup to doorstep across 220+ countries and territories.</p>
+        <p class="mt-4 text-sm leading-relaxed">Your parcels, tracked in real time from pickup to doorstep. Every shipment gets a unique tracking number, a live timeline and a delivery countdown.</p>
       </div>
       <div>
         <h4 class="mb-3 text-sm font-bold uppercase tracking-wider text-ink">Company</h4>
@@ -533,13 +644,14 @@ function renderFooter() {
       <div>
         <h4 class="mb-3 text-sm font-bold uppercase tracking-wider text-ink">Contact</h4>
         <ul class="space-y-2 text-sm">
-          <li>+49 228 555-0142</li>
-          <li>Mon–Sat, 8:00–20:00</li>
+          <li><a data-site-email href="mailto:ship247with.dhl@gmail.com" class="hover:text-brand-red break-all">ship247with.dhl@gmail.com</a></li>
+          <li class="text-ink/60">Remote support, worldwide</li>
         </ul>
       </div>
     </div>
     <div class="border-t border-ink/10">
       <div class="container-x flex flex-col items-center justify-between gap-2 py-5 text-xs sm:flex-row">
+        <p class="text-ink/70">© <span data-site-year>${year}</span> <span data-site-owner>Express Delivery</span>. All rights reserved.</p>
       </div>
     </div>
   </footer>`;
@@ -551,6 +663,7 @@ function mountChrome(active) {
   if (headerEl) headerEl.outerHTML = renderHeader(active);
   if (footerEl) footerEl.outerHTML = renderFooter();
   initLanguageControls();
+  requestSiteInfo();
   const toggle = document.getElementById('navToggle');
   const mobileNav = document.getElementById('mobileNav');
   if (toggle && mobileNav) {
@@ -561,6 +674,22 @@ function mountChrome(active) {
   }
   setupReveal();
 }
+
+// The owner details come from the server (SITE_* in .env). Request them once
+// per page and patch the placeholders the chrome rendered.
+function requestSiteInfo() {
+  if (siteInfoRequested) return;
+  siteInfoRequested = true;
+  loadSiteInfo();
+}
+
+// Pages without the shared chrome (the track landing page, the shipment
+// details page) still need the language picker and the owner details, so
+// initialise them once the document is ready.
+document.addEventListener('DOMContentLoaded', () => {
+  initLanguageControls();
+  requestSiteInfo();
+});
 
 // ---- Toast -----------------------------------------------------------------
 function toast(message, type = 'info') {
