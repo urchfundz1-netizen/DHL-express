@@ -614,54 +614,9 @@ function renderHeader(active) {
 }
 
 
-function renderFooter() {
-  const year = new Date().getFullYear();
-  return `
-  <footer class="mt-auto bg-brand-yellow text-ink/80">
-    <div class="container-x grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-4">
-      <div>
-        ${logoMark()}
-        <p class="mt-4 text-sm leading-relaxed">Your parcels, tracked in real time from pickup to doorstep. Every shipment gets a unique tracking number, a live timeline and a delivery countdown.</p>
-      </div>
-      <div>
-        <h4 class="mb-3 text-sm font-bold uppercase tracking-wider text-ink">Company</h4>
-        <ul class="space-y-2 text-sm">
-          <li><a href="/about" class="hover:text-brand-red">About Us</a></li>
-          <li><a href="/services" class="hover:text-brand-red">Our Services</a></li>
-          <li><a href="/track" class="hover:text-brand-red">Track Shipment</a></li>
-          <li><a href="/contact" class="hover:text-brand-red">Contact</a></li>
-        </ul>
-      </div>
-      <div>
-        <h4 class="mb-3 text-sm font-bold uppercase tracking-wider text-ink">Support</h4>
-        <ul class="space-y-2 text-sm">
-          <li><a href="/contact#faq" class="hover:text-brand-red">FAQs</a></li>
-          <li><a href="/about#privacy" class="hover:text-brand-red">Privacy Policy</a></li>
-          <li><a href="/about#terms" class="hover:text-brand-red">Terms of Service</a></li>
-          <li><a href="/contact" class="hover:text-brand-red">Customer Support</a></li>
-        </ul>
-      </div>
-      <div>
-        <h4 class="mb-3 text-sm font-bold uppercase tracking-wider text-ink">Contact</h4>
-        <ul class="space-y-2 text-sm">
-          <li><a data-site-email href="mailto:ship247with.dhl@gmail.com" class="hover:text-brand-red break-all">ship247with.dhl@gmail.com</a></li>
-          <li class="text-ink/60">Remote support, worldwide</li>
-        </ul>
-      </div>
-    </div>
-    <div class="border-t border-ink/10">
-      <div class="container-x flex flex-col items-center justify-between gap-2 py-5 text-xs sm:flex-row">
-        <p class="text-ink/70">© <span data-site-year>${year}</span> <span data-site-owner>Express Delivery</span>. All rights reserved.</p>
-      </div>
-    </div>
-  </footer>`;
-}
-
 function mountChrome(active) {
   const headerEl = document.querySelector('[data-site-header]');
-  const footerEl = document.querySelector('[data-site-footer]');
   if (headerEl) headerEl.outerHTML = renderHeader(active);
-  if (footerEl) footerEl.outerHTML = renderFooter();
   initLanguageControls();
   requestSiteInfo();
   const toggle = document.getElementById('navToggle');
